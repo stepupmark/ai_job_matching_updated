@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from resume_matcher.models.schemas import CandidateIn, CandidateRegisterBatch, CandidateRegistered
+from resume_matcher.services.cache import clear_match_cache
 from resume_matcher.services.candidate_store import get_candidate_store
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ async def register_candidate(payload: CandidateIn):
     """
     store = get_candidate_store()
     record = await store.upsert(payload)
+    await clear_match_cache()
     return CandidateRegistered(candidate_id=record.candidate_id, candidate_name=record.candidate_name)
 
 
@@ -52,6 +54,7 @@ async def register_batch(candidates: list[CandidateIn]):
         CandidateRegistered(candidate_id=r.candidate_id, candidate_name=r.candidate_name)
         for r in records
     ]
+    await clear_match_cache()
     return CandidateRegisterBatch(registered=registered, failed=[])
 
 
@@ -69,6 +72,7 @@ async def update_score(candidate_id: str, payload: ScoreUpdate):
     updated = await store.update_interview_score(candidate_id, payload.overall_score)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate not found. Register first.")
+    await clear_match_cache()
     return {"candidate_id": candidate_id, "overall_score": payload.overall_score, "status": "updated"}
 
 

@@ -73,16 +73,58 @@ async def match(jd_text: str, top_n: int = 10, cache=None) -> MatchResponse:
         if int_score is not None:
             int_score = round(int_score)
 
+        r_score = int(round(llm_res.get("role_match_score", c.role_score * 100)))
+        s_score = int(round(llm_res.get("skills_match_score", c.skills_score * 100)))
+        e_score = int(round(c.experience_score * 100))
+
+        if int_score is not None:
+            total_w = settings.weight_role + settings.weight_skills + settings.weight_experience + settings.weight_interview
+            combined = (
+                (settings.weight_role * r_score)
+                + (settings.weight_skills * s_score)
+                + (settings.weight_experience * e_score)
+                + (settings.weight_interview * int_score)
+            ) / total_w
+        else:
+            total_w = settings.weight_role + settings.weight_skills + settings.weight_experience
+            combined = (
+                (settings.weight_role * r_score)
+                + (settings.weight_skills * s_score)
+                + (settings.weight_experience * e_score)
+            ) / total_w
+
         results.append(RankedCandidate(
+            candidate_id=c.record.candidate_id,
             name=c.record.candidate_name,
             role_applied=c.record.role,
             interview_score=int_score,
             skills=c.record.skills,
-            role_match_score=int(round(llm_res.get("role_match_score", c.role_score * 100))),
-            skills_match_score=int(round(llm_res.get("skills_match_score", c.skills_score * 100))),
-            ai_matching_score=int(round(llm_res.get("ai_matching_score", 0.0))),
+            role_match_score=r_score,
+            skills_match_score=s_score,
+            ai_matching_score=int(round(combined)),
             rationale=llm_res.get("rationale", ""),
         ))
+
+    # Sort candidates by:
+    # 1. ai_matching_score (overall match score shown first)
+    # 2. matched_skill_count
+    # 3. role_match_score
+    # 4. skills_match_score
+    # 5. experience (e_score)
+    # 6. interview_score (least priority)
+    paired = list(zip(results, top))
+    paired.sort(
+        key=lambda pair: (
+            pair[0].ai_matching_score,
+            pair[1].matched_skill_count,
+            pair[0].role_match_score,
+            pair[0].skills_match_score,
+            pair[1].experience_score,
+            pair[0].interview_score if pair[0].interview_score is not None else -1
+        ),
+        reverse=True
+    )
+    results = [p[0] for p in paired]
 
     timings["total_ms"] = round(sum(timings.values()), 1)
 

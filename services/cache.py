@@ -67,3 +67,16 @@ async def set_cached_match(jd_text: str, top_n: int, result: dict) -> None:
         )
     except Exception as e:
         logger.warning("Cache write error: %s", e)
+
+
+async def clear_match_cache() -> None:
+    cache = await get_cache()
+    if cache is None:
+        return
+    try:
+        keys = await cache.keys("match:*")
+        if keys:
+            await cache.delete(*keys)
+            logger.info("Cleared %d cached match results from Redis", len(keys))
+    except Exception as e:
+        logger.warning("Failed to clear match cache: %s", e)

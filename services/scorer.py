@@ -27,47 +27,6 @@ class ScoredCandidate:
     matched_skill_count: int
     is_partial_match: bool
 
-# Canonical skill synonyms
-SYNONYMS = {
-    "llm": "generativeai",
-    "largelanguagemodels": "generativeai",
-    "genai": "generativeai",
-    "generativeai": "generativeai",
-    
-    "nlp": "nlp",
-    "naturallanguageprocessing": "nlp",
-    
-    "transformermodels": "transformermodels",
-    "transformers": "transformermodels",
-    
-    "openaiapi": "openaiapi",
-    "openai": "openaiapi",
-    
-    "fastapi": "fastapi",
-    "python": "python",
-    
-    "machinelearning": "machinelearning",
-    "ml": "machinelearning",
-}
-
-# Skill weights mapping
-SKILL_WEIGHTS = {
-    "generativeai": 3.0,
-    "nlp": 3.0,
-    "openaiapi": 3.0,
-    "transformermodels": 3.0,
-    "machinelearning": 3.0,
-    "python": 3.0,
-    "fastapi": 3.0,
-    
-    "html": 0.5,
-    "css": 0.5,
-    "javascript": 0.5,
-    "js": 0.5,
-}
-
-
-
 def _normalise(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
@@ -93,65 +52,41 @@ def _classify_role(role_name: str) -> str:
 
 def _skills_score(rec: CandidateRecord, jd: ParsedJD) -> tuple[float, list[str], int, bool]:
     """
-    Compute skill score as total weight of matched candidate skills divided by total weight of required JD skills.
-    Synonyms are canonicalized.
+    Compute skill score as total number of matched candidate skills divided by total number of unique JD skills.
+    Direct matching is used (no synonyms, all skills have equal weight 1.0).
     """
-    # Canonicalize candidate skills
-    cand_skills_canonical = {}
+    # Normalize candidate skills
+    cand_skills_normalized = {}
     for s in rec.skills:
         c_norm = _normalise(s)
-        c_canon = SYNONYMS.get(c_norm, c_norm)
-        cand_skills_canonical[c_canon] = s
+        cand_skills_normalized[c_norm] = s
 
-    # Get required JD skills and their weights
-    req_canon_list = []
-    req_weights = []
-    for s in jd.required_skills:
+    # Get all unique JD skills (both required and preferred)
+    jd_skills_to_check = []
+    seen = set()
+    for s in jd.required_skills + jd.preferred_skills:
         r_norm = _normalise(s)
-        r_canon = SYNONYMS.get(r_norm, r_norm)
-        req_canon_list.append((s, r_canon))
-        req_weights.append(SKILL_WEIGHTS.get(r_canon, 1.0))
+        if r_norm and r_norm not in seen:
+            seen.add(r_norm)
+            jd_skills_to_check.append((s, r_norm))
 
-    total_required_weight = sum(req_weights)
-    if total_required_weight == 0:
-        # Fallback to preferred skills if no required skills are listed
-        pref_canon_list = []
-        pref_weights = []
-        for s in jd.preferred_skills:
-            p_norm = _normalise(s)
-            p_canon = SYNONYMS.get(p_norm, p_norm)
-            pref_canon_list.append((s, p_canon))
-            pref_weights.append(SKILL_WEIGHTS.get(p_canon, 1.0))
-        total_required_weight = sum(pref_weights)
-        jd_skills_to_check = pref_canon_list
-        weights_to_check = pref_weights
-    else:
-        jd_skills_to_check = req_canon_list
-        weights_to_check = req_weights
-
-    if total_required_weight == 0:
+    total_skills = len(jd_skills_to_check)
+    if total_skills == 0:
         return 0.5, [], 0, False
 
-    matched_weight = 0.0
     matched_names = []
     matched_count = 0
-    matched_required_canons = set()
 
-    for (orig_name, r_canon), weight in zip(jd_skills_to_check, weights_to_check):
-        # Direct or synonym match
-        if r_canon in cand_skills_canonical:
-            matched_weight += weight
-            matched_names.append(cand_skills_canonical[r_canon])
+    for orig_name, r_norm in jd_skills_to_check:
+        # Direct match
+        if r_norm in cand_skills_normalized:
+            matched_names.append(cand_skills_normalized[r_norm])
             matched_count += 1
-            matched_required_canons.add(r_canon)
 
-    score = matched_weight / total_required_weight
+    score = matched_count / total_skills
     score = min(1.0, score)
 
-    is_partial = False
-    if len(jd_skills_to_check) > 0:
-        matched_len = len(matched_required_canons)
-        is_partial = 0 < matched_len < len(jd_skills_to_check)
+    is_partial = 0 < matched_count < total_skills
 
     return round(score, 4), matched_names, matched_count, is_partial
 
@@ -203,23 +138,11 @@ def score_candidates(
     jd: ParsedJD,
 ) -> list[ScoredCandidate]:
     """
-    Score every candidate against the JD, applying hard filters first to exclude unrelated profiles.
+    Score every candidate against the JD.
     """
     results: list[ScoredCandidate] = []
 
-    # Identify if JD is for a technical role
-    jd_categories = {_classify_role(t) for t in jd.titles}
-    is_tech_jd = any(c in jd_categories for c in ["ai_ml", "fullstack_backend", "frontend"])
-
     for rec in records:
-        # Hard Filter: Reject Sales / HR for tech JDs
-        if is_tech_jd:
-            main_cand_category = _classify_role(rec.role)
-            cand_categories = {_classify_role(t) for t in rec.titles}
-            if main_cand_category == "unrelated" or cand_categories == {"unrelated"}:
-                logger.info("Hard filtered candidate %s (%s) for tech JD", rec.candidate_id, rec.role)
-                continue
-
         # Experience range filtering
         min_exp = jd.min_years_experience
         max_exp = jd.max_years_experience
@@ -230,28 +153,20 @@ def score_candidates(
 
         skills_score, matched, matched_count, is_partial = _skills_score(rec, jd)
 
-        # Skip only if genuinely no match or if minimum matches setting is not met
-        if matched_count < settings.skill_filter_min_matches:
+        # Skip only if genuinely no match (at least 1 matching skill is required)
+        if matched_count < 1:
             continue
 
         role_score = _role_score(rec, jd)
         experience_score = _experience_score(rec, jd)
         interview_score = _interview_score(rec)
 
-        if interview_score is not None:
-            composite = (
-                settings.weight_skills * skills_score
-                + settings.weight_role * role_score
-                + settings.weight_experience * experience_score
-                + settings.weight_interview * interview_score
-            )
-        else:
-            remaining = settings.weight_skills + settings.weight_role + settings.weight_experience
-            composite = (
-                (settings.weight_skills / remaining) * skills_score
-                + (settings.weight_role / remaining) * role_score
-                + (settings.weight_experience / remaining) * experience_score
-            )
+        remaining = settings.weight_skills + settings.weight_role + settings.weight_experience
+        composite = (
+            (settings.weight_skills / remaining) * skills_score
+            + (settings.weight_role / remaining) * role_score
+            + (settings.weight_experience / remaining) * experience_score
+        )
 
         results.append(ScoredCandidate(
             record=rec,
@@ -265,6 +180,10 @@ def score_candidates(
             is_partial_match=is_partial,
         ))
 
-    # Sort primarily by matched_skill_count (descending), secondarily by composite_score (descending)
-    results.sort(key=lambda c: (c.matched_skill_count, c.composite_score), reverse=True)
+    # Sort primarily by matched_skill_count (descending), secondarily by composite_score (descending), and lastly by interview_score
+    results.sort(key=lambda c: (
+        c.matched_skill_count,
+        c.composite_score,
+        c.interview_score if c.interview_score is not None else -1
+    ), reverse=True)
     return results

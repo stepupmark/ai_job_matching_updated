@@ -88,6 +88,7 @@ class CandidateScore(BaseModel):
 
 
 class RankedCandidate(BaseModel):
+    candidate_id: Optional[str] = None
     name: Optional[str] = None
     role_applied: Optional[str] = None
     interview_score: Optional[int] = None

@@ -137,9 +137,9 @@ async def get_llm_match_score(jd_text: str, candidate) -> dict:
     prompt = f"""\
 Evaluate how well the candidate profile matches the Job Description (JD).
 Calculate these 3 factors out of 100%:
-1. role_match_score: How well the candidate's roles and job titles align with the JD requirements.
-2. skills_match_score: How well the candidate's skills align with the required and preferred skills in the JD.
-3. ai_matching_score: The overall matching score considering experience, skills, roles, and interview readiness.
+1. role_match_score: How well the candidate's roles and job titles align with the JD requirements. Note: This score must depend solely on the candidate's current role and titles, and must be identical/consistent for candidates with the same role and titles regardless of other details like skills or experience.
+2. skills_match_score: How well the candidate's skills align with the required and preferred skills in the JD. Note: This score must depend solely on the candidate's skills, and must be identical/consistent for candidates with the same skills regardless of other details like role, titles, or experience.
+3. ai_matching_score: The overall matching score showing how well the candidate is suitable for the JD based on their overall profile (combining skills, role, and experience).
 
 Provide a brief, professional rationale (1-2 sentences) justifying the scores.
 Be objective and focus on skills, experience level, and role alignment.
