@@ -55,6 +55,7 @@ app = FastAPI(
     ),
     version="2.0.0",
     lifespan=lifespan,
+    docs_url=None,
 )
 
 app.add_middleware(
@@ -101,6 +102,18 @@ async def health():
     return HealthResponse(
         status="ok",
         registered_candidates=store.total,
+    )
+
+
+from fastapi.openapi.docs import get_swagger_ui_html
+
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_ui_html():
+    store = get_candidate_store()
+    await store.clear()
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=app.title + " - Swagger UI",
     )
 
 

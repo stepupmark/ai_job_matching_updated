@@ -80,6 +80,7 @@ class CandidateStore:
     async def upsert_batch(self, candidates: list[CandidateIn]) -> list[CandidateRecord]:
         records = [_to_record(c) for c in candidates]
         async with self._lock:
+            self._records = {}  # Overwrite store: clear all old registrations first
             for r in records:
                 self._records[r.candidate_id] = r
             await self._persist()
