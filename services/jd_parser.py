@@ -50,26 +50,10 @@ Rules for Experience Extraction:
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=6))
-async def parse_jd(jd_text: str, cache=None) -> ParsedJD:
+async def parse_jd(jd_text: str) -> ParsedJD:
     """
     Parse a JD into structured fields.
-    `cache` is an optional aioredis client for result caching.
     """
-    cache_key = "jd_parse:" + hashlib.md5(jd_text.encode()).hexdigest()
-
-    # Try cache first
-    if cache is not None:
-        cached = await cache.get(cache_key)
-        if cached:
-            try:
-                data = json.loads(cached)
-                parsed_obj = ParsedJD(**data, raw_text=jd_text)
-                if not parsed_obj.job_title and parsed_obj.titles:
-                    parsed_obj.job_title = parsed_obj.titles[0]
-                return parsed_obj
-            except Exception:
-                pass  # cache miss / corrupt → re-parse
-
     resp = await _get_client().chat.completions.create(
         model=settings.jd_parse_model,
         messages=[
@@ -104,11 +88,6 @@ async def parse_jd(jd_text: str, cache=None) -> ParsedJD:
 
     if not parsed.job_title and parsed.titles:
         parsed.job_title = parsed.titles[0]
-
-    # Store in cache
-    if cache is not None:
-        payload = parsed.model_dump(exclude={"raw_text"})
-        await cache.setex(cache_key, settings.cache_ttl_seconds, json.dumps(payload))
 
     return parsed
 

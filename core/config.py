@@ -20,10 +20,6 @@ class Settings(BaseSettings):
     weight_experience: float = 0.15
     weight_interview: float = 0.10
 
-    # Redis cache (optional — falls back to no caching if unavailable)
-    redis_url: str = "redis://localhost:6379/0"
-    cache_ttl_seconds: int = 3600        # 1h TTL on JD match cache
-
     model_config = {"env_file": ".env", "extra": "ignore"}
 
 

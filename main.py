@@ -17,7 +17,6 @@ from fastapi.responses import JSONResponse
 from resume_matcher.core.config import get_settings
 from resume_matcher.models.schemas import HealthResponse
 from resume_matcher.routers import candidates, match
-from resume_matcher.services.cache import get_cache
 from resume_matcher.services.candidate_store import get_candidate_store
 
 logging.basicConfig(
@@ -38,9 +37,6 @@ async def lifespan(app: FastAPI):
     store = get_candidate_store()
     await store.load()
     logger.info("Candidate store ready: %d candidates", store.total)
-
-    cache = await get_cache()
-    app.state.cache = cache
 
     yield
 
@@ -102,11 +98,9 @@ app.include_router(match.router)
 @app.get("/health", response_model=HealthResponse, tags=["Health"])
 async def health():
     store = get_candidate_store()
-    cache = app.state.cache
     return HealthResponse(
         status="ok",
         registered_candidates=store.total,
-        cache="redis:connected" if cache else "redis:unavailable",
     )
 
 

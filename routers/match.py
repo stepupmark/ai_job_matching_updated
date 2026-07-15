@@ -14,7 +14,6 @@ from fastapi import APIRouter, HTTPException, Request, status, File, UploadFile
 from pypdf import PdfReader
 
 from resume_matcher.models.schemas import MatchResponse
-from resume_matcher.services.cache import get_cached_match, set_cached_match
 from resume_matcher.services.matcher import match
 from resume_matcher.services.candidate_store import get_candidate_store
 
@@ -114,17 +113,6 @@ async def match_jd(
 
     top_n_val = store.total
 
-    cached = await get_cached_match(jd_text, top_n_val)
-    if cached:
-        logger.info("Cache hit for JD (len=%d)", len(jd_text))
-        try:
-            return MatchResponse(**cached)
-        except Exception as e:
-            logger.warning("Cache schema mismatch: %s. Re-running match.", e)
-
-    cache_client = getattr(request.app.state, "cache", None)
-    result = await match(jd_text, top_n=top_n_val, cache=cache_client)
-
-    await set_cached_match(jd_text, top_n_val, result.model_dump())
+    result = await match(jd_text, top_n=top_n_val)
 
     return result

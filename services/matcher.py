@@ -40,14 +40,14 @@ def get_experience_required_str(min_exp: float, max_exp: float | None) -> str:
         return "Not specified"
 
 
-async def match(jd_text: str, top_n: int = 10, cache=None) -> MatchResponse:
+async def match(jd_text: str, top_n: int = 10) -> MatchResponse:
     timings: dict[str, float] = {}
     store = get_candidate_store()
     total_pool = store.total
 
-    # Parse JD (cached by hash)
+    # Parse JD
     t0 = time.perf_counter()
-    jd: ParsedJD = await parse_jd(jd_text, cache=cache)
+    jd: ParsedJD = await parse_jd(jd_text)
     timings["jd_parse_ms"] = round((time.perf_counter() - t0) * 1000, 1)
 
     # Score every candidate deterministically

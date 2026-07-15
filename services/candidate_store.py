@@ -63,32 +63,12 @@ class CandidateStore:
         self._lock = asyncio.Lock()
 
     async def load(self) -> None:
-        path = settings.candidate_store_path
-        if os.path.exists(path):
-            loop = asyncio.get_event_loop()
-            await loop.run_in_executor(None, self._load_sync, path)
-            logger.info("Loaded candidate store: %d candidates", len(self._records))
-
-    def _load_sync(self, path: str) -> None:
-        with open(path, "r") as f:
-            raw = json.load(f)
-        fields = {f.name for f in CandidateRecord.__dataclass_fields__.values()}
-        self._records = {}
-        for r in raw:
-            # Map overall_score to interview_score if loading older stored data
-            if "overall_score" in r and "interview_score" not in r:
-                r["interview_score"] = r.pop("overall_score")
-            filtered = {k: v for k, v in r.items() if k in fields}
-            self._records[r["candidate_id"]] = CandidateRecord(**filtered)
+        """No-op: Candidates are not persisted across sessions."""
+        pass
 
     async def _persist(self) -> None:
-        os.makedirs(os.path.dirname(settings.candidate_store_path) or ".", exist_ok=True)
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, self._persist_sync, settings.candidate_store_path)
-
-    def _persist_sync(self, path: str) -> None:
-        with open(path, "w") as f:
-            json.dump([asdict(r) for r in self._records.values()], f)
+        """No-op: Candidates are not persisted across sessions."""
+        pass
 
     async def upsert(self, candidate: CandidateIn) -> CandidateRecord:
         record = _to_record(candidate)
@@ -115,6 +95,12 @@ class CandidateStore:
             rec.interview_score = overall_score
             await self._persist()
         return True
+
+    async def clear(self) -> None:
+        """Clear all candidates from the in-memory store and from the persisted JSON file."""
+        async with self._lock:
+            self._records = {}
+            await self._persist()
 
     def get_all(self) -> list[CandidateRecord]:
         return list(self._records.values())

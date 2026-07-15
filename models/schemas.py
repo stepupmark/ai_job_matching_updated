@@ -110,4 +110,3 @@ class MatchResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     registered_candidates: int
-    cache: str
